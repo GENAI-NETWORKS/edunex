@@ -1,0 +1,15 @@
+{
+  "name": "ngn-campus-crm",
+  "version": "1.0.0",
+  "description": "NGN Campus CRM - Full Student Lifecycle Management",
+  "private": true,
+  "scripts": {
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "install:all": "cd server && npm install && cd ../client && npm install",
+    "build:client": "cd client && npm run build",
+    "db:migrate": "cd server && npx prisma migrate dev",
+    "db:seed": "cd server && npx prisma db seed",
+    "db:studio": "cd server && npx prisma studio"
+  }
+}

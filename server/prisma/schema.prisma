@@ -1,0 +1,552 @@
+// ===========================================================
+// NGN Campus CRM — Full Prisma Schema
+// ===========================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  COUNSELOR
+  TRAINER
+  ACCOUNTS
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  DEMO_SCHEDULED
+  DEMO_ATTENDED
+  NEGOTIATION
+  ENROLLED
+  LOST
+  ON_HOLD
+}
+
+enum LeadScore {
+  HOT
+  WARM
+  COLD
+}
+
+enum LeadSource {
+  WALK_IN
+  WEBSITE
+  INSTAGRAM
+  FACEBOOK
+  GOOGLE
+  REFERRAL
+  COLLEGE_VISIT
+  OTHER
+}
+
+enum PreferredMode {
+  ONLINE
+  OFFLINE
+  HYBRID
+}
+
+enum CurrentStatus {
+  STUDENT
+  WORKING
+  JOB_SEEKER
+}
+
+enum FollowUpType {
+  CALL
+  WHATSAPP
+  EMAIL
+  VISIT
+  DEMO
+  OTHER
+}
+
+enum FollowUpOutcome {
+  ANSWERED
+  NOT_ANSWERED
+  BUSY
+  CALL_BACK_LATER
+  INTERESTED
+  NOT_INTERESTED
+  WRONG_NUMBER
+  PENDING
+}
+
+enum StudentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+  ON_HOLD
+}
+
+enum BatchStatus {
+  UPCOMING
+  RUNNING
+  COMPLETED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+  HOLIDAY
+  CANCELLED
+}
+
+enum SessionType {
+  CLASS
+  HOLIDAY
+  CANCELLED
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+}
+
+enum InstallmentStatus {
+  PENDING
+  PAID
+  OVERDUE
+  WAIVED
+}
+
+enum NotificationType {
+  FOLLOWUP_DUE
+  LOW_ATTENDANCE
+  FEE_DUE
+  NEW_ENQUIRY
+  GENERAL
+}
+
+// ─────────────────────────────────────────────
+// USER & AUTH
+// ─────────────────────────────────────────────
+
+model User {
+  id           String         @id @default(cuid())
+  name         String
+  email        String         @unique
+  phone        String?
+  passwordHash String
+  role         Role           @default(COUNSELOR)
+  avatar       String?
+  isActive     Boolean        @default(true)
+
+  refreshTokens RefreshToken[]
+  enquiries     Enquiry[]      @relation("AssignedCounselor")
+  followUps     FollowUp[]     @relation("FollowUpCreator")
+  batches       Batch[]        @relation("TrainerBatches")
+  enrollments   Enrollment[]   @relation("CounselorEnrollments")
+  auditLogs     AuditLog[]
+  notifications Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([role])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────
+// ENQUIRY / LEADS
+// ─────────────────────────────────────────────
+
+model Enquiry {
+  id                String         @id @default(cuid())
+  name              String
+  phone             String
+  whatsapp          String?
+  email             String?
+  city              String?
+  qualification     String?
+  currentStatus     CurrentStatus?
+  coursesInterested Json
+  preferredMode     PreferredMode?
+  preferredTiming   String?
+  source            LeadSource     @default(WALK_IN)
+  referredBy        String?
+  budget            Decimal?       @db.Decimal(10, 2)
+  notes             String?        @db.Text
+  leadStatus        LeadStatus     @default(NEW)
+  leadScore         LeadScore      @default(COLD)
+  lostReason        String?
+
+  assignedCounselorId String?
+  counselor           User?    @relation("AssignedCounselor", fields: [assignedCounselorId], references: [id])
+
+  followUps    FollowUp[]
+  interactions Interaction[]
+  enrollment   Enrollment?
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([phone])
+  @@index([email])
+  @@index([leadStatus])
+  @@index([source])
+  @@index([assignedCounselorId])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+// ─────────────────────────────────────────────
+// FOLLOW-UP
+// ─────────────────────────────────────────────
+
+model FollowUp {
+  id          String          @id @default(cuid())
+  enquiryId   String
+  enquiry     Enquiry         @relation(fields: [enquiryId], references: [id])
+  createdById String
+  createdBy   User            @relation("FollowUpCreator", fields: [createdById], references: [id])
+
+  scheduledAt DateTime
+  type        FollowUpType    @default(CALL)
+  notes       String?
+  outcome     FollowUpOutcome @default(PENDING)
+  completedAt DateTime?
+
+  nextFollowUpId String?   @unique
+  nextFollowUp   FollowUp? @relation("NextFollowUp", fields: [nextFollowUpId], references: [id])
+  prevFollowUp   FollowUp? @relation("NextFollowUp")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([enquiryId])
+  @@index([scheduledAt])
+  @@index([outcome])
+  @@index([createdById])
+}
+
+model Interaction {
+  id        String   @id @default(cuid())
+  enquiryId String
+  enquiry   Enquiry  @relation(fields: [enquiryId], references: [id])
+  type      String
+  content   String   @db.Text
+  meta      Json?
+  actorId   String?
+  createdAt DateTime @default(now())
+
+  @@index([enquiryId])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────
+// COURSES & BATCHES
+// ─────────────────────────────────────────────
+
+model Course {
+  id              String  @id @default(cuid())
+  name            String  @unique
+  category        String
+  durationWeeks   Int
+  fee             Decimal @db.Decimal(10, 2)
+  syllabusSummary String? @db.Text
+  isActive        Boolean @default(true)
+
+  batches     Batch[]
+  enrollments Enrollment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([category])
+}
+
+model Batch {
+  id         String        @id @default(cuid())
+  batchName  String
+  courseId   String
+  course     Course        @relation(fields: [courseId], references: [id])
+  trainerId  String?
+  trainer    User?         @relation("TrainerBatches", fields: [trainerId], references: [id])
+  startDate  DateTime
+  endDate    DateTime?
+  daysOfWeek Json
+  timing     String
+  mode       PreferredMode @default(OFFLINE)
+  capacity   Int
+  status     BatchStatus   @default(UPCOMING)
+
+  enrollments        Enrollment[]
+  attendanceSessions AttendanceSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([courseId])
+  @@index([trainerId])
+  @@index([status])
+  @@index([startDate])
+}
+
+// ─────────────────────────────────────────────
+// STUDENT / ENROLLMENT
+// ─────────────────────────────────────────────
+
+model Student {
+  id               String         @id @default(cuid())
+  studentCode      String         @unique
+  name             String
+  phone            String
+  whatsapp         String?
+  email            String?
+  city             String?
+  qualification    String?
+  currentStatus    CurrentStatus?
+  photo            String?
+  guardianName     String?
+  guardianPhone    String?
+  guardianRelation String?
+  address          String?
+  idProof          String?
+  idProofType      String?
+  status           StudentStatus  @default(ACTIVE)
+
+  enquiryId   String?      @unique
+  enrollments Enrollment[]
+  attendances Attendance[]
+  feePlans    FeePlan[]
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([phone])
+  @@index([email])
+  @@index([studentCode])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Enrollment {
+  id             String        @id @default(cuid())
+  studentId      String
+  student        Student       @relation(fields: [studentId], references: [id])
+  courseId       String
+  course         Course        @relation(fields: [courseId], references: [id])
+  batchId        String
+  batch          Batch         @relation(fields: [batchId], references: [id])
+  enquiryId      String?       @unique
+  enquiry        Enquiry?      @relation(fields: [enquiryId], references: [id])
+  counselorId    String?
+  counselor      User?         @relation("CounselorEnrollments", fields: [counselorId], references: [id])
+  joiningDate    DateTime
+  mode           PreferredMode @default(OFFLINE)
+  courseFee      Decimal       @db.Decimal(10, 2)
+  discount       Decimal       @db.Decimal(10, 2) @default(0)
+  discountReason String?
+  netFee         Decimal       @db.Decimal(10, 2)
+  paymentPlan    String        @default("FULL")
+
+  feePlan   FeePlan?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, batchId])
+  @@index([studentId])
+  @@index([batchId])
+  @@index([courseId])
+  @@index([counselorId])
+  @@index([joiningDate])
+}
+
+// ─────────────────────────────────────────────
+// ATTENDANCE
+// ─────────────────────────────────────────────
+
+model AttendanceSession {
+  id          String      @id @default(cuid())
+  batchId     String
+  batch       Batch       @relation(fields: [batchId], references: [id])
+  date        DateTime    @db.Date
+  sessionType SessionType @default(CLASS)
+  markedById  String?
+  qrToken     String?
+  qrExpiresAt DateTime?
+
+  attendances Attendance[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([batchId, date])
+  @@index([batchId])
+  @@index([date])
+}
+
+model Attendance {
+  id         String            @id @default(cuid())
+  sessionId  String
+  session    AttendanceSession @relation(fields: [sessionId], references: [id])
+  studentId  String
+  student    Student           @relation(fields: [studentId], references: [id])
+  status     AttendanceStatus  @default(PRESENT)
+  markedAt   DateTime          @default(now())
+  markedById String?
+  editedAt   DateTime?
+  editedById String?
+  notes      String?
+
+  @@unique([sessionId, studentId])
+  @@index([studentId])
+  @@index([sessionId])
+  @@index([status])
+}
+
+// ─────────────────────────────────────────────
+// FEES & PAYMENTS
+// ─────────────────────────────────────────────
+
+model FeePlan {
+  id           String  @id @default(cuid())
+  studentId    String
+  student      Student @relation(fields: [studentId], references: [id])
+  enrollmentId String  @unique
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+  totalAmount  Decimal @db.Decimal(10, 2)
+  paidAmount   Decimal @db.Decimal(10, 2) @default(0)
+  dueAmount    Decimal @db.Decimal(10, 2)
+
+  installments Installment[]
+  payments     Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([studentId])
+}
+
+model Installment {
+  id        String            @id @default(cuid())
+  feePlanId String
+  feePlan   FeePlan           @relation(fields: [feePlanId], references: [id])
+  amount    Decimal           @db.Decimal(10, 2)
+  dueDate   DateTime          @db.Date
+  status    InstallmentStatus @default(PENDING)
+  paidAt    DateTime?
+
+  @@index([feePlanId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model Payment {
+  id            String      @id @default(cuid())
+  feePlanId     String
+  feePlan       FeePlan     @relation(fields: [feePlanId], references: [id])
+  amount        Decimal     @db.Decimal(10, 2)
+  mode          PaymentMode
+  reference     String?
+  paidAt        DateTime    @default(now())
+  collectedById String?
+  notes         String?
+  receipt       Receipt?
+
+  @@index([feePlanId])
+  @@index([paidAt])
+  @@index([mode])
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  receiptNumber String   @unique
+  paymentId     String   @unique
+  payment       Payment  @relation(fields: [paymentId], references: [id])
+  pdfPath       String?
+  generatedAt   DateTime @default(now())
+
+  @@index([receiptNumber])
+}
+
+// ─────────────────────────────────────────────
+// TEMPLATES & NOTIFICATIONS
+// ─────────────────────────────────────────────
+
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  type      String
+  subject   String?
+  body      String   @db.Text
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+// ─────────────────────────────────────────────
+// AUDIT LOG & SETTINGS
+// ─────────────────────────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  changes   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity])
+  @@index([entityId])
+  @@index([createdAt])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
