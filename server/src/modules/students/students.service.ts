@@ -1,4 +1,5 @@
 import { prisma } from '../../config/prisma';
+import { Prisma } from '@prisma/client';
 import { createError } from '../../middleware/errorHandler';
 import { getPaginationParams, buildPaginatedResponse } from '../../utils/pagination';
 import { writeAuditLog } from '../../utils/auditLog';
@@ -23,6 +24,37 @@ export const studentsService = {
         { studentCode: { contains: query.search } },
         { email: { contains: query.search } },
       ];
+    }
+
+    // Fetch only the displayed columns and the latest enrollment in one round trip.
+    if (query.view === 'summary') {
+      const pattern = '%' + (query.search || '') + '%';
+      const rows = await prisma.$queryRaw<Array<{
+        id: string; studentCode: string; name: string; phone: string; city: string | null;
+        status: string; createdAt: Date; total: bigint; courseName: string | null; batchName: string | null;
+      }>>`
+        SELECT s.*, c.name AS courseName, b.batchName
+        FROM (
+          SELECT id, studentCode, name, phone, city, status, createdAt, COUNT(*) OVER () AS total
+          FROM Student WHERE deletedAt IS NULL
+          ${query.status ? Prisma.sql`AND status = ${query.status}` : Prisma.empty}
+          ${query.search ? Prisma.sql`AND (name LIKE ${pattern} OR phone LIKE ${pattern}
+            OR studentCode LIKE ${pattern} OR email LIKE ${pattern})` : Prisma.empty}
+          ORDER BY createdAt DESC, id DESC LIMIT ${limit} OFFSET ${skip}
+        ) s
+        LEFT JOIN Enrollment e ON e.id = (
+          SELECT id FROM Enrollment WHERE studentId = s.id ORDER BY createdAt DESC, id DESC LIMIT 1
+        )
+        LEFT JOIN Course c ON c.id = e.courseId
+        LEFT JOIN Batch b ON b.id = e.batchId
+        ORDER BY s.createdAt DESC, s.id DESC
+      `;
+      const total = rows.length ? Number(rows[0].total) : skip ? await prisma.student.count({ where }) : 0;
+      const data = rows.map(({ total, courseName, batchName, ...student }) => ({
+        ...student,
+        enrollments: courseName === null ? [] : [{ course: { name: courseName }, batch: { batchName } }],
+      }));
+      return buildPaginatedResponse(data, total, page, limit);
     }
 
     const [total, data] = await Promise.all([

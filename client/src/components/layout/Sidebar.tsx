@@ -8,6 +8,8 @@ import { useAuthStore } from '../../store/authStore';
 import { cn } from '../../lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { studentList } from '../../lib/studentList';
+import { queryClient } from '../../lib/queryClient';
 
 interface SidebarProps {
   open: boolean;
@@ -33,6 +35,7 @@ const navItems = [
 export default function Sidebar({ open, collapsed, onClose, onToggleCollapse }: SidebarProps) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const preloadStudents = () => void queryClient.prefetchQuery(studentList(user?.id));
 
   const { data: overdueData } = useQuery({
     queryKey: ['followups-overdue-count'],
@@ -73,6 +76,8 @@ export default function Sidebar({ open, collapsed, onClose, onToggleCollapse }: 
           <NavLink
             key={item.to}
             to={item.to}
+            onMouseEnter={item.to === '/students' ? preloadStudents : undefined}
+            onFocus={item.to === '/students' ? preloadStudents : undefined}
             onClick={onClose}
             title={collapsed ? item.label : undefined}
             className={({ isActive }) =>

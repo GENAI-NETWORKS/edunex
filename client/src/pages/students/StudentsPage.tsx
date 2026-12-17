@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { studentList } from '../../lib/studentList';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -21,13 +22,17 @@ export default function StudentsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [enrollOpen, setEnrollOpen] = useState(false);
 
-  const { data: res, isLoading } = useQuery({
-    queryKey: ['students', page, search, statusFilter],
-    queryFn: () =>
-      api.get('/students', {
-        params: { page, limit: 15, ...(search && { search }), ...(statusFilter && { status: statusFilter }) },
-      }).then((r) => r.data),
-  });
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    if (term === search.trim()) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setTerm(search.trim());
+    }, search.trim() ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [search, term]);
+
+  const { data: res, isLoading } = useQuery(studentList(user?.id, page, term, statusFilter));
 
   const handleExport = async () => {
     try {
@@ -116,7 +121,7 @@ export default function StudentsPage() {
             type="text"
             placeholder="Search by student ID, name, phone, email..."
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => setSearch(e.target.value)}
             className="input pl-9"
           />
         </div>
