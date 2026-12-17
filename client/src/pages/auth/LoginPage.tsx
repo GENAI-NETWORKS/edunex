@@ -22,7 +22,7 @@ export default function LoginPage() {
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
 
-  const { register, handleSubmit, setValue, formState: { errors } } = useForm<LoginForm>({
+  const { register, handleSubmit, formState: { errors } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
 
@@ -42,11 +42,6 @@ export default function LoginPage() {
     }
   };
 
-  const quickFill = (email: string, password: string) => {
-    setValue('email', email);
-    setValue('password', password);
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 p-4">
       <div className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 p-8">
@@ -63,7 +58,7 @@ export default function LoginPage() {
             <Input
               label="Email Address"
               type="email"
-              placeholder="admin@ngn.com"
+              placeholder="you@example.com"
               error={errors.email?.message}
               {...register('email')}
             />
@@ -81,28 +76,6 @@ export default function LoginPage() {
             Sign In
           </Button>
         </form>
-
-        <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-800">
-          <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Demo Accounts (click to fill):</p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button type="button" onClick={() => quickFill('admin@ngn.com', 'Admin@123')} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-left border border-gray-200 dark:border-gray-700">
-              <div className="font-semibold text-gray-800 dark:text-gray-200">Admin</div>
-              <div className="text-gray-500 truncate">admin@ngn.com</div>
-            </button>
-            <button type="button" onClick={() => quickFill('priya@ngn.com', 'Priya@123')} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-left border border-gray-200 dark:border-gray-700">
-              <div className="font-semibold text-gray-800 dark:text-gray-200">Counselor</div>
-              <div className="text-gray-500 truncate">priya@ngn.com</div>
-            </button>
-            <button type="button" onClick={() => quickFill('ravi@ngn.com', 'Ravi@123')} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-left border border-gray-200 dark:border-gray-700">
-              <div className="font-semibold text-gray-800 dark:text-gray-200">Trainer</div>
-              <div className="text-gray-500 truncate">ravi@ngn.com</div>
-            </button>
-            <button type="button" onClick={() => quickFill('accounts@ngn.com', 'Accounts@123')} className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800 hover:bg-brand-50 dark:hover:bg-brand-900/30 text-left border border-gray-200 dark:border-gray-700">
-              <div className="font-semibold text-gray-800 dark:text-gray-200">Accounts</div>
-              <div className="text-gray-500 truncate">accounts@ngn.com</div>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
