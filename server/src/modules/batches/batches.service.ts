@@ -31,11 +31,11 @@ export const batchesService = {
     });
   },
 
-  async getById(id: string) {
+  async getById(id: string, trainerView = false) {
     const batch = await prisma.batch.findUnique({
       where: { id },
       include: {
-        course: true,
+        course: trainerView ? { select: { id: true, name: true } } : true,
         trainer: { select: { id: true, name: true } },
         enrollments: { include: { student: { select: { id: true, name: true, studentCode: true, phone: true } } } },
         _count: { select: { enrollments: true } },

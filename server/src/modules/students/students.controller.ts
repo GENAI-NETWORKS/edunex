@@ -19,7 +19,7 @@ export const studentsController = {
     } catch (err) { next(err); }
   },
   async getById(req: AuthRequest, res: Response, next: NextFunction) {
-    try { res.json({ success: true, data: await studentsService.getById(req.params.id) }); } catch (err) { next(err); }
+    try { res.json({ success: true, data: await studentsService.getById(req.params.id, req.user?.role === 'TRAINER') }); } catch (err) { next(err); }
   },
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try { res.json({ success: true, data: await studentsService.update(req.params.id, req.body, req.user!.userId) }); } catch (err) { next(err); }

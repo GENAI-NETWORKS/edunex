@@ -13,7 +13,7 @@ export const batchesController = {
     try { res.status(201).json({ success: true, data: await batchesService.create(req.body) }); } catch (err) { next(err); }
   },
   async getById(req: AuthRequest, res: Response, next: NextFunction) {
-    try { res.json({ success: true, data: await batchesService.getById(req.params.id) }); } catch (err) { next(err); }
+    try { res.json({ success: true, data: await batchesService.getById(req.params.id, req.user?.role === 'TRAINER') }); } catch (err) { next(err); }
   },
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try { res.json({ success: true, data: await batchesService.update(req.params.id, req.body) }); } catch (err) { next(err); }

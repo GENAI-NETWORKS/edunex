@@ -107,13 +107,13 @@ export const studentsService = {
     return student;
   },
 
-  async getById(id: string) {
+  async getById(id: string, trainerView = false) {
     const student = await prisma.student.findFirst({
       where: { id, deletedAt: null },
       include: {
         enrollments: {
           include: {
-            course: true,
+            course: trainerView ? { select: { id: true, name: true } } : true,
             batch: { include: { trainer: { select: { id: true, name: true } } } },
             feePlan: { include: { installments: { orderBy: { dueDate: 'asc' } }, payments: { include: { receipt: true }, orderBy: { paidAt: 'desc' } } } },
           },

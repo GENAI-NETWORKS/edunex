@@ -51,8 +51,8 @@ export default function BatchesPage() {
   });
 
   const { data: courses = [] } = useQuery<any[]>({
-    queryKey: ['courses'],
-    queryFn: () => api.get('/courses').then((r) => r.data.data),
+    queryKey: ['courses', 'batch-options'],
+    queryFn: () => api.get('/courses/batch-options').then((r) => r.data.data),
   });
 
   const { data: trainers = [] } = useQuery<any[]>({

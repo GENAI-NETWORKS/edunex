@@ -153,7 +153,7 @@ export default function StudentsPage() {
         }
       />
 
-      <EnrollmentModal open={enrollOpen} onClose={() => setEnrollOpen(false)} />
+      {canEnroll && <EnrollmentModal open={enrollOpen} onClose={() => setEnrollOpen(false)} />}
     </div>
   );
 }

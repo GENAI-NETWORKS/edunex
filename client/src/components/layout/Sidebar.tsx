@@ -23,7 +23,7 @@ const navItems = [
   { to: '/enquiries', icon: Phone, label: 'Enquiries', roles: ['ADMIN', 'COUNSELOR', 'ACCOUNTS'] },
   { to: '/follow-ups', icon: CalendarCheck, label: 'Follow-ups', roles: ['ADMIN', 'COUNSELOR'] },
   { to: '/students', icon: GraduationCap, label: 'Students', roles: ['ADMIN', 'COUNSELOR', 'TRAINER', 'ACCOUNTS'] },
-  { to: '/courses', icon: BookOpen, label: 'Courses', roles: ['ADMIN', 'COUNSELOR', 'TRAINER'] },
+  { to: '/courses', icon: BookOpen, label: 'Courses', roles: ['ADMIN', 'COUNSELOR'] },
   { to: '/batches', icon: Layers, label: 'Batches', roles: ['ADMIN', 'COUNSELOR', 'TRAINER'] },
   { to: '/attendance', icon: UserCheck, label: 'Attendance', roles: ['ADMIN', 'TRAINER'] },
   { to: '/fees', icon: CreditCard, label: 'Fees', roles: ['ADMIN', 'ACCOUNTS'] },

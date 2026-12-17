@@ -35,7 +35,9 @@ export default function App() {
           <Route path="/follow-ups" element={<FollowUpsPage />} />
           <Route path="/students" element={<StudentsPage />} />
           <Route path="/students/:id" element={<StudentProfilePage />} />
-          <Route path="/courses" element={<CoursesPage />} />
+          <Route element={<PrivateRoute allowedRoles={['ADMIN', 'COUNSELOR', 'ACCOUNTS']} />}>
+            <Route path="/courses" element={<CoursesPage />} />
+          </Route>
           <Route path="/batches" element={<BatchesPage />} />
           <Route path="/attendance" element={<AttendancePage />} />
           <Route path="/fees" element={<FeesPage />} />
