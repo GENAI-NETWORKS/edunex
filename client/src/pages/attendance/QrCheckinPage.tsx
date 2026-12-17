@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Brain, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../lib/api';
 import { Input } from '../../components/ui/Input';
@@ -30,9 +30,7 @@ export default function QrCheckinPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 p-4">
       <div className="card p-6 sm:p-8 max-w-md w-full text-center space-y-5">
-        <div className="inline-flex items-center justify-center w-12 h-12 bg-gradient-to-br from-teal-400 to-brand-600 rounded-2xl mx-auto">
-          <Brain className="w-6 h-6 text-white" />
-        </div>
+        <img src="/ngn-logo.png" alt="Neural Gen-AI Networks" className="w-16 h-16 mx-auto object-contain" />
         <h1 className="text-xl font-bold text-gray-900 dark:text-white">Class Attendance Check-in</h1>
 
         {done ? (

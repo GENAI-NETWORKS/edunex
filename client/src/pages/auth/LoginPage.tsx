@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Brain, Lock, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../../components/ui/Button';
@@ -43,12 +43,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 p-4">
-      <div className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 p-8">
+    <div className="min-h-screen flex items-center justify-center bg-white p-4">
+      <div className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-[0_4px_10px_rgba(37,99,235,0.12),0_24px_48px_-12px_rgba(29,78,216,0.30)] border border-blue-100 dark:border-gray-800 p-8">
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="w-12 h-12 bg-gradient-to-br from-teal-400 to-brand-600 rounded-2xl flex items-center justify-center shadow-lg mb-3">
-            <Brain className="w-7 h-7 text-white" />
-          </div>
+          <img src="/ngn-logo.png" alt="Neural Gen-AI Networks" className="w-20 h-20 mb-3 object-contain" />
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">NGN Campus CRM</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Neural Gen-AI Networks</p>
         </div>

@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Brain, CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
+import { CheckCircle2, Phone, Mail, MapPin } from 'lucide-react';
 import api from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -64,9 +64,7 @@ export default function PublicEnquiryPage() {
     <div className="min-h-screen bg-gradient-to-br from-brand-50 via-white to-teal-50 dark:from-gray-950 dark:via-gray-900 dark:to-brand-950 py-10 px-4">
       <div className="max-w-2xl mx-auto">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-gradient-to-br from-teal-400 to-brand-600 rounded-2xl shadow-lg mb-3">
-            <Brain className="w-8 h-8 text-white" />
-          </div>
+          <img src="/ngn-logo.png" alt="Neural Gen-AI Networks" className="w-20 h-20 mx-auto mb-3 object-contain" />
           <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Neural Gen-AI Networks</h1>
           <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
             Launch your career in AI/ML, Data Science, Full Stack, Cloud & Cybersecurity

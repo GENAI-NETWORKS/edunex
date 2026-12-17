@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, Layers, CalendarCheck,
   CreditCard, BarChart3, Settings, UserCheck, ChevronLeft, ChevronRight,
-  Brain, LogOut, Bell, Phone,
+  LogOut, Bell, Phone,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { cn } from '../../lib/utils';
@@ -58,9 +58,7 @@ export default function Sidebar({ open, collapsed, onClose, onToggleCollapse }: 
     >
       {/* Logo */}
       <div className={cn('flex items-center gap-3 px-4 py-5 border-b border-brand-800', collapsed && 'justify-center px-2')}>
-        <div className="flex-shrink-0 w-9 h-9 bg-gradient-to-br from-teal-400 to-brand-500 rounded-xl flex items-center justify-center shadow-lg">
-          <Brain className="w-5 h-5 text-white" />
-        </div>
+        <img src="/ngn-logo.png" alt="Neural Gen-AI Networks" className="shrink-0 w-10 h-10 object-contain" />
         {!collapsed && (
           <div className="min-w-0">
             <div className="text-sm font-bold leading-tight truncate">Neural Gen-AI</div>
