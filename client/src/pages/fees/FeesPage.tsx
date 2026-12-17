@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
-  CreditCard, IndianRupee, AlertCircle, FileText, Search, MessageSquare, Plus, Calendar,
+  Eye, CreditCard, IndianRupee, AlertCircle, FileText, Search, MessageSquare, Plus, Calendar,
 } from 'lucide-react';
+import { downloadReceipt } from '../../lib/receiptPdf';
 import api from '../../lib/api';
 import { receiptWhatsAppLink } from '../../lib/receiptMessage';
 import { formatINR, formatDate, cn, getWaLink } from '../../lib/utils';
@@ -32,6 +33,11 @@ export default function FeesPage() {
   const [notes, setNotes] = useState('');
 
   // Schedule drawer
+  const [preview, setPreview] = useState<{ url: string; payment: any } | null>(null);
+  const closePreview = () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+    setPreview(null);
+  };
   const [schedulePlan, setSchedulePlan] = useState<any>(null);
 
   const { data: summary } = useQuery({
@@ -65,15 +71,6 @@ export default function FeesPage() {
     setNotes('');
   };
 
-  const downloadReceipt = async (paymentId: string) => {
-    try {
-      const res = await api.get(`/fees/payments/${paymentId}/receipt`, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      window.open(url, '_blank');
-    } catch {
-      toast.error('Failed to open receipt PDF');
-    }
-  };
 
   const payMutation = useMutation({
     mutationFn: () =>
@@ -91,7 +88,7 @@ export default function FeesPage() {
       queryClient.invalidateQueries({ queryKey: ['fees-summary'] });
       toast.success(`Payment recorded! Receipt: ${receipt.receiptNumber}`);
       setPayPlan(null);
-      downloadReceipt(payment.id);
+      downloadReceipt(payment, payPlan.student.name);
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Payment failed'),
   });
@@ -316,7 +313,17 @@ export default function FeesPage() {
                       <td className="px-4 py-3 text-right">
                         {pay.receipt && (
                           <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                            <Button size="sm" variant="ghost" onClick={() => downloadReceipt(pay.id)}>
+                            <button type="button" title="Preview receipt" aria-label="Preview receipt"
+                              className="rounded-md p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+                              onClick={async () => {
+                                try {
+                                  const res = await api.get('/fees/payments/' + pay.id + '/receipt', { responseType: 'blob' });
+                                  setPreview({ url: URL.createObjectURL(res.data), payment: pay });
+                                } catch { toast.error('Could not preview the receipt'); }
+                              }}>
+                              <Eye size={15} />
+                            </button>
+                            <Button size="sm" variant="ghost" onClick={() => downloadReceipt(pay, pay.feePlan.student.name)}>
                               <FileText size={14} /> PDF
                             </Button>
                             {whatsapp ? (
@@ -373,18 +380,30 @@ export default function FeesPage() {
         </div>
       </Modal>
 
+      {preview && (
+        <Modal open onClose={closePreview} title="Payment receipt" size="lg">
+          <iframe title="Receipt preview" src={preview.url + '#toolbar=0'} className="w-full h-[60dvh] rounded-lg" />
+          <div className="mt-3 flex justify-end">
+            <Button onClick={() => downloadReceipt(preview.payment, preview.payment.feePlan.student.name)}>Download PDF</Button>
+          </div>
+        </Modal>
+      )}
+
       {/* Installment Schedule Drawer */}
       <Drawer open={!!schedulePlan} onClose={() => setSchedulePlan(null)} title={`Installment Schedule — ${schedulePlan?.student?.name}`}>
         {schedulePlan && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 text-center p-3 rounded-xl bg-gray-50 dark:bg-gray-800">
+            <div className="grid gap-3 sm:grid-cols-3 sm:text-center p-4 rounded-xl bg-gray-50 dark:bg-gray-800 tabular-nums [&>div]:flex [&>div]:justify-between sm:[&>div]:block">
               <div><span className="text-xs text-gray-500 block">Total</span><strong>{formatINR(Number(schedulePlan.totalAmount))}</strong></div>
               <div><span className="text-xs text-gray-500 block">Paid</span><strong className="text-green-600">{formatINR(Number(schedulePlan.paidAmount))}</strong></div>
-              <div><span className="text-xs text-gray-500 block">Due</span><strong className="text-red-600">{formatINR(Number(schedulePlan.dueAmount))}</strong></div>
+              <div><span className="text-xs text-gray-500 block">Due</span><strong className={Number(schedulePlan.dueAmount) > 0 ? 'text-red-600' : 'text-green-600'}>{formatINR(Number(schedulePlan.dueAmount))}</strong></div>
             </div>
             <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {!schedulePlan.installments?.length && (
+                <p className="py-6 text-center text-sm text-gray-500">{Number(schedulePlan.dueAmount) === 0 ? 'Paid in full. No installments due.' : 'No installments scheduled.'}</p>
+              )}
               {schedulePlan.installments?.map((inst: any, i: number) => (
-                <div key={inst.id} className="py-3 flex items-center justify-between">
+                <div key={inst.id} className="py-3 flex flex-wrap gap-2 items-center justify-between">
                   <div>
                     <div className="text-sm font-medium">Installment #{i + 1}</div>
                     <div className="text-xs text-gray-500">Due: {formatDate(inst.dueDate)}</div>

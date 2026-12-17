@@ -13,9 +13,12 @@ export const generateReceiptPDF = (data: {
   paidAt: Date;
 }, res?: Response): PDFKit.PDFDocument => {
   const company = 'Neural Gen-AI Networks';
+  const name = data.studentName.normalize().replace(/[^\p{L}\p{M}\p{N} -]/gu, '').trim().replace(/\s+/g, '_') || 'Student';
+  const day = data.paidAt.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' }).replace(/\//g, '-');
+  const filename = name.slice(0, 70) + '_' + day + '.pdf';
   const address = 'CC Road, Dinakaran Paper Office opp, Old Bus Stand Salem';
   const doc = new PDFDocument({
-    size: 'A5', margin: 0, info: { Title: 'Payment receipt ' + data.receiptNumber, Author: company },
+    size: 'A5', margin: 0, info: { Title: filename, Author: company },
   });
   const navy = '#122344', teal = '#08776F', muted = '#51647B', line = '#DDE5F0';
   const width = doc.page.width;
@@ -80,7 +83,7 @@ export const generateReceiptPDF = (data: {
   if (res) {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Content-Disposition', 'inline; filename="receipt-' + data.receiptNumber.replace(/[^a-zA-Z0-9_-]/g, '-') + '.pdf"');
+    res.attachment(filename);
     doc.pipe(res);
   }
   doc.end();

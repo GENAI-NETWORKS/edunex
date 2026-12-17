@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import {
   ArrowLeft, Printer, ArrowRightLeft, Phone, Mail, MapPin, Upload, Award, AlertTriangle, FileText,
 } from 'lucide-react';
+import { downloadReceipt } from '../../lib/receiptPdf';
 import api from '../../lib/api';
 import { formatDate, formatDateTime, formatINR, cn, ATTENDANCE_COLORS } from '../../lib/utils';
 import { Button } from '../../components/ui/Button';
@@ -83,15 +84,6 @@ export default function StudentProfilePage() {
     }
   };
 
-  const downloadReceipt = async (paymentId: string) => {
-    try {
-      const res = await api.get(`/fees/payments/${paymentId}/receipt`, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      window.open(url, '_blank');
-    } catch {
-      toast.error('Failed to open receipt');
-    }
-  };
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-32" /><Skeleton className="h-64" /></div>;
   if (!student) return <div className="card p-6">Student not found</div>;
@@ -262,7 +254,7 @@ export default function StudentProfilePage() {
                             <span className="text-xs text-gray-500 ml-2">{formatDate(p.paidAt)}</span>
                           </div>
                           {p.receipt && (
-                            <Button size="sm" variant="ghost" onClick={() => downloadReceipt(p.id)}>
+                            <Button size="sm" variant="ghost" onClick={() => downloadReceipt(p, student.name)}>
                               <FileText size={13} /> {p.receipt.receiptNumber}
                             </Button>
                           )}
