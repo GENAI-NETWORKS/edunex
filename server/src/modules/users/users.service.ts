@@ -38,6 +38,23 @@ export const usersService = {
     });
   },
 
+  async remove(id: string, actorId: string) {
+    if (id === actorId) throw createError('You cannot delete your own account.', 400);
+    await prisma.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true, isActive: true } });
+      if (!actor?.isActive || actor.role !== 'ADMIN') throw createError('Active admin required.', 403);
+      const user = await tx.user.findUnique({
+        where: { id },
+        select: { _count: { select: { enquiries: true, batches: true, enrollments: true, followUps: true } } },
+      });
+      if (!user) throw createError('User not found', 404);
+      const links = Object.entries(user._count).filter(([, count]) => count > 0).map(([key]) => key);
+      if (links.length) throw createError(`Linked records: ${links.join(', ')}. Disable this user instead.`, 409);
+      await tx.notification.deleteMany({ where: { userId: id } });
+      await tx.user.delete({ where: { id } });
+    }, { isolationLevel: 'Serializable', timeout: 15000 });
+  },
+
   async deactivate(id: string) {
     return prisma.user.update({ where: { id }, data: { isActive: false } });
   },

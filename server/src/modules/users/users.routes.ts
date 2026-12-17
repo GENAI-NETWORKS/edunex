@@ -29,6 +29,7 @@ router.post('/', requireAdmin, validate(createUserSchema), usersController.creat
 router.get('/:id', requireAdmin, usersController.getById);
 router.patch('/:id', requireAdmin, validate(updateUserSchema), usersController.update);
 router.delete('/:id', requireAdmin, usersController.deactivate);
+router.delete('/:id/permanent', requireAdmin, usersController.remove);
 router.post('/:id/reset-password', requireAdmin, usersController.resetPassword);
 
 export default router;

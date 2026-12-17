@@ -4,7 +4,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Plus, Users, Key, Power } from 'lucide-react';
+import { Plus, Users, Key, Power, Pencil, Trash2 } from 'lucide-react';
+import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -25,6 +26,26 @@ type UserForm = z.infer<typeof userSchema>;
 
 export default function UsersPage() {
   const queryClient = useQueryClient();
+  const myId = useAuthStore((state) => state.user?.id);
+  const [action, setAction] = useState<{ type: 'edit' | 'delete'; id: string; email: string; name: string } | null>(null);
+  const [email, setEmail] = useState('');
+  const changeUser = useMutation({
+    mutationFn: async () => {
+      if (!action) throw new Error('Select a user');
+      if (action.type === 'delete') return api.delete(`/users/${action.id}/permanent`);
+      return api.patch(`/users/${action.id}`, { email: email.trim() });
+    },
+    onSuccess: () => {
+      if (action?.type === 'edit' && myId === action.id) {
+        useAuthStore.setState(({ user }) => ({ user: user && { ...user, email: email.trim() } }));
+      }
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      toast.success(action?.type === 'delete' ? 'User deleted' : 'Sign-in email updated');
+      setAction(null);
+    },
+    onError: (err: any) => toast.error(err.response?.data?.code === 'DUPLICATE'
+      ? 'Email already in use' : err.response?.data?.message || 'Could not update user'),
+  });
   const [modalOpen, setModalOpen] = useState(false);
   const [resetUser, setResetUser] = useState<any>(null);
   const [newPassword, setNewPassword] = useState('');
@@ -103,20 +124,52 @@ export default function UsersPage() {
                   <td className="px-4 py-3">
                     <Badge variant={u.isActive ? 'success' : 'danger'}>{u.isActive ? 'Active' : 'Disabled'}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2">
+                  <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => {
+                      setEmail(u.email);
+                      setAction({ ...u, type: 'edit' });
+                    }}>
+                      <Pencil size={13} /> Edit Email
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => { setResetUser(u); setNewPassword(''); }}>
                       <Key size={13} /> Reset Password
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => toggleActiveMutation.mutate(u)}>
+                    <Button size="sm" variant="ghost" disabled={myId === u.id} onClick={() => toggleActiveMutation.mutate(u)}>
                       <Power size={13} /> {u.isActive ? 'Disable' : 'Enable'}
                     </Button>
-                  </td>
+                    <Button size="sm" variant="ghost" className="text-red-600" disabled={myId === u.id}
+                      onClick={() => setAction({ ...u, type: 'delete' })}>
+                      <Trash2 size={13} /> Delete
+                    </Button>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <Modal open={!!action} onClose={() => !changeUser.isPending && setAction(null)}
+        title={action?.type === 'delete' ? 'Delete user?' : 'Edit Email'}>
+        {action && <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault();
+          if (!changeUser.isPending) changeUser.mutate();
+        }}>
+          <p className="text-sm break-words"><strong>{action.name}</strong> · {action.email}</p>
+          {action.type === 'edit' ? (
+            <Input label="New sign-in email" type="email" required autoFocus maxLength={191}
+              disabled={changeUser.isPending} value={email} onChange={(event) => setEmail(event.target.value)} />
+          ) : (
+            <p className="text-sm">This permanently deletes the account, sessions and notifications. This cannot be undone.</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={changeUser.isPending} onClick={() => setAction(null)}>Cancel</Button>
+            <Button type="submit" variant={action.type === 'delete' ? 'danger' : 'primary'}
+              disabled={action.type === 'edit' && (!email.trim() || email.trim() === action.email)}
+              loading={changeUser.isPending}>{action.type === 'delete' ? 'Delete User' : 'Save Email'}</Button>
+          </div>
+        </form>}
+      </Modal>
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Create Staff User">
         <form onSubmit={handleSubmit((d) => createMutation.mutate(d))} className="space-y-4">

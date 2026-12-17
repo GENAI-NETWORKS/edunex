@@ -26,6 +26,10 @@ export const usersController = {
 
   async update(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      if (req.params.id === req.user!.userId && (req.body.isActive === false || (req.body.role && req.body.role !== 'ADMIN'))) {
+        res.status(400).json({ message: 'You cannot disable or demote your own account.' });
+        return;
+      }
       const user = await usersService.update(req.params.id, req.body);
       res.json({ success: true, data: user });
     } catch (err) { next(err); }
@@ -33,8 +37,19 @@ export const usersController = {
 
   async deactivate(req: AuthRequest, res: Response, next: NextFunction) {
     try {
+      if (req.params.id === req.user!.userId) {
+        res.status(400).json({ message: 'You cannot disable your own account.' });
+        return;
+      }
       await usersService.deactivate(req.params.id);
       res.json({ success: true, message: 'User deactivated' });
+    } catch (err) { next(err); }
+  },
+
+  async remove(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      await usersService.remove(req.params.id, req.user!.userId);
+      res.json({ success: true });
     } catch (err) { next(err); }
   },
 
