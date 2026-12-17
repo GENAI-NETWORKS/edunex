@@ -6,9 +6,9 @@ import { writeAuditLog } from '../../utils/auditLog';
 import { env } from '../../config/env';
 import { format } from 'date-fns';
 
-const generateStudentCode = async (): Promise<string> => {
+const generateStudentCode = async (db: Prisma.TransactionClient): Promise<string> => {
   const year = new Date().getFullYear();
-  const count = await prisma.student.count();
+  const count = await db.student.count();
   return `${env.STUDENT_CODE_PREFIX}-${year}-${String(count + 1).padStart(4, '0')}`;
 };
 
@@ -71,23 +71,23 @@ export const studentsService = {
     return buildPaginatedResponse(data, total, page, limit);
   },
 
-  async create(data: any, userId: string) {
-    const studentCode = await generateStudentCode();
-    const student = await prisma.student.create({
+  async create(data: any, userId: string, db: Prisma.TransactionClient = prisma) {
+    const studentCode = await generateStudentCode(db);
+    const student = await db.student.create({
       data: { ...data, studentCode, email: data.email || null },
     });
-    await writeAuditLog({ userId, action: 'CREATED', entity: 'Student', entityId: student.id });
+    await db.auditLog.create({ data: { userId, action: 'CREATED', entity: 'Student', entityId: student.id } });
     return student;
   },
 
-  async convertFromEnquiry(enquiryId: string, extraData: any, userId: string) {
-    const enquiry = await prisma.enquiry.findFirst({ where: { id: enquiryId, deletedAt: null }, include: { enrollment: true } });
+  async convertFromEnquiry(enquiryId: string, extraData: any, userId: string, db: Prisma.TransactionClient = prisma) {
+    const enquiry = await db.enquiry.findFirst({ where: { id: enquiryId, deletedAt: null }, include: { enrollment: true } });
     if (!enquiry) throw createError('Enquiry not found', 404);
-    const existingStudent = await prisma.student.findUnique({ where: { enquiryId } });
+    const existingStudent = await db.student.findUnique({ where: { enquiryId } });
     if (existingStudent || enquiry.enrollment) throw createError('Enquiry already converted to student', 409);
 
-    const studentCode = await generateStudentCode();
-    const student = await prisma.student.create({
+    const studentCode = await generateStudentCode(db);
+    const student = await db.student.create({
       data: {
         studentCode,
         name: enquiry.name,
@@ -102,8 +102,8 @@ export const studentsService = {
       },
     });
 
-    await prisma.enquiry.update({ where: { id: enquiryId }, data: { leadStatus: 'ENROLLED' } });
-    await writeAuditLog({ userId, action: 'CONVERTED', entity: 'Student', entityId: student.id });
+    await db.enquiry.update({ where: { id: enquiryId }, data: { leadStatus: 'ENROLLED' } });
+    await db.auditLog.create({ data: { userId, action: 'CONVERTED', entity: 'Student', entityId: student.id } });
     return student;
   },
 
@@ -144,13 +144,16 @@ export const studentsService = {
     return updated;
   },
 
-  async enroll(studentId: string, data: any, userId: string) {
-    const batch = await prisma.batch.findUnique({ where: { id: data.batchId }, include: { _count: { select: { enrollments: true } } } });
+  async enroll(studentId: string, data: any, userId: string, db: Prisma.TransactionClient = prisma) {
+    const batch = await db.batch.findUnique({ where: { id: data.batchId }, include: { _count: { select: { enrollments: true } } } });
     if (!batch) throw createError('Batch not found', 404);
     if (batch._count.enrollments >= batch.capacity) throw createError('Batch is full', 400);
 
-    const netFee = data.courseFee - (data.discount || 0);
-    const enrollment = await prisma.enrollment.create({
+    if (batch.courseId !== data.courseId) throw createError('Choose a batch for the selected course', 400);
+    const netFee = Math.round((data.courseFee - (data.discount || 0)) * 100) / 100;
+    const paid = data.initialPayment || 0;
+    const due = Math.round((netFee - paid) * 100) / 100;
+    const enrollment = await db.enrollment.create({
       data: {
         studentId,
         courseId: data.courseId,
@@ -167,19 +170,19 @@ export const studentsService = {
     });
 
     // Create fee plan
-    const feePlan = await prisma.feePlan.create({
+    const feePlan = await db.feePlan.create({
       data: {
         studentId,
         enrollmentId: enrollment.id,
         totalAmount: netFee,
-        paidAmount: 0,
-        dueAmount: netFee,
+        paidAmount: paid,
+        dueAmount: due,
       },
     });
 
     // Create installments if provided
     if (data.installments?.length) {
-      await prisma.installment.createMany({
+      await db.installment.createMany({
         data: data.installments.map((inst: any) => ({
           feePlanId: feePlan.id,
           amount: inst.amount,
@@ -187,15 +190,13 @@ export const studentsService = {
           status: 'PENDING',
         })),
       });
-    } else {
-      // Single installment
-      const { addMonths } = await import('date-fns');
-      await prisma.installment.create({
-        data: { feePlanId: feePlan.id, amount: netFee, dueDate: data.joiningDate, status: 'PENDING' },
+    } else if (due > 0) {
+      await db.installment.create({
+        data: { feePlanId: feePlan.id, amount: due, dueDate: data.joiningDate, status: 'PENDING' },
       });
     }
 
-    await writeAuditLog({ userId, action: 'ENROLLED', entity: 'Enrollment', entityId: enrollment.id });
+    await db.auditLog.create({ data: { userId, action: 'ENROLLED', entity: 'Enrollment', entityId: enrollment.id } });
     return enrollment;
   },
 

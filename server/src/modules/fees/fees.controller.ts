@@ -5,6 +5,16 @@ import { generateReceiptPDF } from '../../utils/pdf';
 import { prisma } from '../../config/prisma';
 
 export const feesController = {
+  async admit(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      if (req.body.initialPayment > 0 && req.user!.role === 'COUNSELOR') {
+        res.status(403).json({ message: 'Only admins and accounts staff can collect payments' });
+        return;
+      }
+      const student = await feesService.admit(req.body, req.user!.userId);
+      res.status(201).json({ success: true, data: student });
+    } catch (err) { next(err); }
+  },
   async listPlans(req: AuthRequest, res: Response, next: NextFunction) {
     try { res.json({ success: true, data: await feesService.listPlans(req.query) }); } catch (err) { next(err); }
   },

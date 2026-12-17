@@ -4,11 +4,12 @@ import { authenticate } from '../../middleware/auth';
 import { requireAdminOrAccounts, requireRoles } from '../../middleware/roleGuard';
 import { Role } from '@prisma/client';
 import { validate } from '../../middleware/validate';
-import { recordPaymentSchema, enrollStudentSchema } from './fees.schema';
+import { admissionSchema, recordPaymentSchema, enrollStudentSchema } from './fees.schema';
 
 const router = Router();
 router.use(authenticate);
 
+router.post('/admissions', requireRoles(Role.ADMIN, Role.COUNSELOR, Role.ACCOUNTS), validate(admissionSchema), feesController.admit);
 router.get('/plans', feesController.listPlans);
 router.get('/plans/:planId', feesController.getPlan);
 router.get('/payments', feesController.listPayments);

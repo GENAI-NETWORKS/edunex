@@ -1,18 +1,64 @@
+import { Prisma, PaymentMode } from '@prisma/client';
+import { addMonths } from 'date-fns';
+import type { Admission } from './fees.schema';
 import { prisma } from '../../config/prisma';
 import { createError } from '../../middleware/errorHandler';
 import { env } from '../../config/env';
-import { writeAuditLog } from '../../utils/auditLog';
 import { studentsService } from '../students/students.service';
 
-const getNextReceiptNumber = async (): Promise<string> => {
-  const setting = await prisma.setting.findUnique({ where: { key: 'receipt_sequence' } });
+const getNextReceiptNumber = async (db: Prisma.TransactionClient): Promise<string> => {
+  const setting = await db.setting.findUnique({ where: { key: 'receipt_sequence' } });
   const seq = parseInt(setting?.value || '0') + 1;
-  await prisma.setting.upsert({ where: { key: 'receipt_sequence' }, update: { value: String(seq) }, create: { key: 'receipt_sequence', value: String(seq) } });
-  const prefix = (await prisma.setting.findUnique({ where: { key: 'receipt_prefix' } }))?.value || env.RECEIPT_PREFIX;
+  await db.setting.upsert({ where: { key: 'receipt_sequence' }, update: { value: String(seq) }, create: { key: 'receipt_sequence', value: String(seq) } });
+  const prefix = (await db.setting.findUnique({ where: { key: 'receipt_prefix' } }))?.value || env.RECEIPT_PREFIX;
   return `${prefix}-${String(seq).padStart(5, '0')}`;
 };
 
+async function savePayment(db: Prisma.TransactionClient, planId: string, data: {
+  amount: number; mode: PaymentMode; paidAt: Date; reference?: string; notes?: string;
+}, userId: string) {
+  const receiptNumber = await getNextReceiptNumber(db);
+  const payment = await db.payment.create({
+    data: { feePlanId: planId, amount: data.amount, mode: data.mode, reference: data.reference,
+      paidAt: data.paidAt, collectedById: userId, notes: data.notes },
+  });
+  const receipt = await db.receipt.create({ data: { receiptNumber, paymentId: payment.id } });
+  await db.auditLog.create({ data: { userId, action: 'PAYMENT_RECORDED', entity: 'FeePlan', entityId: planId } });
+  return { payment, receipt };
+}
+
+export function admissionSchedule(data: Admission) {
+  const due = Math.round((data.courseFee - data.discount - data.initialPayment) * 100);
+  if (!due) return [];
+  const count = data.paymentPlan === 'FULL' ? 1 : data.installmentCount;
+  const offset = data.initialPayment && count > 1 ? 1 : 0;
+  return Array.from({ length: count }, (_, i) => ({
+    amount: (Math.floor(due / count) + (i < due % count ? 1 : 0)) / 100,
+    dueDate: addMonths(data.joiningDate, offset + i),
+  }));
+}
+
 export const feesService = {
+  async admit(data: Admission, userId: string) {
+    return prisma.$transaction(async db => {
+      const { guardianName, guardianPhone, guardianRelation, address } = data.student;
+      const student = data.enquiryId
+        ? await studentsService.convertFromEnquiry(data.enquiryId, { guardianName, guardianPhone, guardianRelation, address }, userId, db)
+        : await studentsService.create(data.student, userId, db);
+      const enrollment = await studentsService.enroll(student.id, {
+        ...data, installments: admissionSchedule(data),
+      }, userId, db);
+      if (data.initialPayment > 0) {
+        const plan = await db.feePlan.findUniqueOrThrow({ where: { enrollmentId: enrollment.id } });
+        await savePayment(db, plan.id, {
+          amount: data.initialPayment, mode: data.paymentMode, reference: data.reference,
+          notes: 'Initial admission payment', paidAt: new Date(),
+        }, userId);
+      }
+      return { id: student.id, studentCode: student.studentCode };
+    }, { isolationLevel: 'Serializable', timeout: 30000 });
+  },
+
   async listPlans(query: any) {
     const where: any = {};
     if (query.studentId) where.studentId = query.studentId;
@@ -84,43 +130,33 @@ export const feesService = {
   },
 
   async recordPayment(planId: string, data: any, userId: string) {
-    const plan = await prisma.feePlan.findUnique({ where: { id: planId }, include: { student: true, enrollment: { include: { course: true } } } });
-    if (!plan) throw createError('Fee plan not found', 404);
+    return prisma.$transaction(async db => {
+      const plan = await db.feePlan.findUnique({ where: { id: planId } });
+      if (!plan) throw createError('Fee plan not found', 404);
+      if (data.amount > Number(plan.dueAmount)) throw createError('Payment exceeds outstanding balance', 400);
+      const paidAt = data.paidAt ? new Date(data.paidAt) : new Date();
+      const result = await savePayment(db, planId, { ...data, paidAt }, userId);
+      // Update fee plan balances
+      const newPaid = plan.paidAmount.plus(data.amount);
+      const newDue = plan.totalAmount.minus(newPaid);
+      await db.feePlan.update({ where: { id: planId }, data: { paidAmount: newPaid, dueAmount: newDue } });
 
-    const paidAt = data.paidAt ? new Date(data.paidAt) : new Date();
-    const receiptNumber = await getNextReceiptNumber();
-
-    const [payment] = await prisma.$transaction([
-      prisma.payment.create({
-        data: { feePlanId: planId, amount: data.amount, mode: data.mode, reference: data.reference, paidAt, collectedById: userId, notes: data.notes },
-      }),
-    ]);
-
-    const receipt = await prisma.receipt.create({
-      data: { receiptNumber, paymentId: payment.id },
-    });
-
-    // Update fee plan balances
-    const newPaid = Number(plan.paidAmount) + data.amount;
-    const newDue = Number(plan.totalAmount) - newPaid;
-    await prisma.feePlan.update({ where: { id: planId }, data: { paidAmount: newPaid, dueAmount: Math.max(0, newDue) } });
-
-    // Update installment status
-    const pendingInstallments = await prisma.installment.findMany({
-      where: { feePlanId: planId, status: { in: ['PENDING', 'OVERDUE'] } },
-      orderBy: { dueDate: 'asc' },
-    });
-    let remaining = data.amount;
-    for (const inst of pendingInstallments) {
-      if (remaining <= 0) break;
-      if (remaining >= Number(inst.amount)) {
-        await prisma.installment.update({ where: { id: inst.id }, data: { status: 'PAID', paidAt } });
-        remaining -= Number(inst.amount);
+      // Update installment status
+      const pendingInstallments = await db.installment.findMany({
+        where: { feePlanId: planId, status: { in: ['PENDING', 'OVERDUE'] } },
+        orderBy: { dueDate: 'asc' },
+      });
+      // The admission payment has already been deducted from the schedule.
+      // Include credit from earlier partial payments without counting it twice.
+      let remaining = pendingInstallments.reduce((sum, inst) => sum.plus(inst.amount), new Prisma.Decimal(0)).minus(newDue);
+      for (const inst of pendingInstallments) {
+        if (remaining.lessThan(inst.amount)) break;
+        await db.installment.update({ where: { id: inst.id }, data: { status: 'PAID', paidAt } });
+        remaining = remaining.minus(inst.amount);
       }
-    }
 
-    await writeAuditLog({ userId, action: 'PAYMENT_RECORDED', entity: 'FeePlan', entityId: planId });
-    return { payment, receipt };
+      return result;
+    }, { isolationLevel: 'Serializable', timeout: 30000 });
   },
 
   async summary() {

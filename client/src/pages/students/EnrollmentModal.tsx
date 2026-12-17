@@ -5,7 +5,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { addMonths, format } from 'date-fns';
+import { format } from 'date-fns';
+import { useAuthStore } from '../../store/authStore';
 import api from '../../lib/api';
 import { formatINR } from '../../lib/utils';
 import { Modal } from '../../components/ui/Modal';
@@ -28,12 +29,22 @@ const enrollmentFormSchema = z.object({
   batchId: z.string().min(1, 'Select a batch'),
   joiningDate: z.string().min(1, 'Joining date is required'),
   mode: z.enum(['ONLINE', 'OFFLINE', 'HYBRID']),
-  courseFee: z.coerce.number().positive(),
-  discount: z.coerce.number().min(0).default(0),
+  courseFee: z.coerce.number().positive().max(99999999.99).multipleOf(0.01),
+  initialPayment: z.coerce.number().min(0).multipleOf(0.01).default(0),
+  paymentMode: z.enum(['CASH','UPI','CARD','BANK_TRANSFER','CHEQUE']).default('CASH'),
+  reference: z.string().trim().max(191).optional(),
+  discount: z.coerce.number().min(0).multipleOf(0.01).default(0),
   discountReason: z.string().optional(),
   paymentPlan: z.enum(['FULL', 'INSTALLMENTS']),
   installmentCount: z.coerce.number().int().min(2).max(6).default(3),
   counselorId: z.string().optional(),
+}).superRefine((v, ctx) => {
+  const net = Math.round((v.courseFee - v.discount) * 100);
+  const due = net - Math.round(v.initialPayment * 100);
+  if (net < 0) ctx.addIssue({ code: 'custom', path: ['discount'], message: 'Discount exceeds fee' });
+  else if (due < 0) ctx.addIssue({ code: 'custom', path: ['initialPayment'], message: 'Payment exceeds net fee' });
+  else if (v.paymentPlan === 'INSTALLMENTS' && due && due < v.installmentCount)
+    ctx.addIssue({ code: 'custom', path: ['initialPayment'], message: 'Balance too small for this many installments' });
 });
 
 type FormValues = z.infer<typeof enrollmentFormSchema>;
@@ -45,6 +56,7 @@ interface EnrollmentModalProps {
 }
 
 export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps) {
+  const canCollect = useAuthStore(s => ['ADMIN', 'ACCOUNTS'].includes(s.user?.role || ''));
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
@@ -70,6 +82,7 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
       joiningDate: format(new Date(), 'yyyy-MM-dd'),
       mode: 'OFFLINE',
       discount: 0,
+      initialPayment: 0, paymentMode: 'CASH', reference: '',
       paymentPlan: 'FULL',
       installmentCount: 3,
       courseFee: 0,
@@ -95,6 +108,7 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
         mode: enquiry?.preferredMode || 'OFFLINE',
         courseFee: 0,
         discount: 0,
+        initialPayment: 0, paymentMode: 'CASH', reference: '',
         discountReason: '',
         paymentPlan: 'FULL',
         installmentCount: 3,
@@ -109,7 +123,9 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
   const discount = Number(watch('discount') || 0);
   const paymentPlan = watch('paymentPlan');
   const installmentCount = Number(watch('installmentCount') || 3);
-  const netFee = Math.max(0, courseFee - discount);
+  const netFee = Math.max(0, Math.round((courseFee - discount) * 100) / 100);
+  const initial = canCollect ? Number(watch('initialPayment') || 0) : 0;
+  const balance = Math.max(0, Math.round((netFee - initial) * 100) / 100);
 
   useEffect(() => {
     const c = courses.find((x) => x.id === selectedCourseId);
@@ -122,57 +138,17 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
     try {
-      // 1. Create or convert student
-      let student;
-      if (enquiry?.id) {
-        const res = await api.post(`/students/from-enquiry/${enquiry.id}`, {
-          guardianName: data.guardianName,
-          guardianPhone: data.guardianPhone,
-          guardianRelation: data.guardianRelation,
-          address: data.address,
-        });
-        student = res.data.data;
-      } else {
-        const res = await api.post('/students', {
-          name: data.name,
-          phone: data.phone,
-          whatsapp: data.whatsapp,
-          email: data.email,
-          city: data.city,
-          qualification: data.qualification,
-          guardianName: data.guardianName,
-          guardianPhone: data.guardianPhone,
-          guardianRelation: data.guardianRelation,
-          address: data.address,
-        });
-        student = res.data.data;
-      }
-
-      // 2. Build installments if INSTALLMENTS
-      let installments: { amount: number; dueDate: string }[] | undefined;
-      if (data.paymentPlan === 'INSTALLMENTS') {
-        const count = data.installmentCount;
-        const perInst = Math.round(netFee / count);
-        installments = Array.from({ length: count }).map((_, idx) => ({
-          amount: idx === count - 1 ? netFee - perInst * (count - 1) : perInst,
-          dueDate: format(addMonths(new Date(data.joiningDate), idx), 'yyyy-MM-dd'),
-        }));
-      }
-
-      // 3. Enroll student + create FeePlan
-      await api.post(`/fees/students/${student.id}/enroll`, {
-        courseId: data.courseId,
-        batchId: data.batchId,
-        joiningDate: data.joiningDate,
-        mode: data.mode,
-        courseFee: data.courseFee,
-        discount: data.discount,
-        discountReason: data.discountReason,
-        paymentPlan: data.paymentPlan,
-        counselorId: data.counselorId || undefined,
-        installments,
+      const { courseId, batchId, joiningDate, mode, courseFee, discount, discountReason,
+        paymentPlan, installmentCount, counselorId, initialPayment, paymentMode, reference, ...studentData } = data;
+      const response = await api.post('/fees/admissions', {
+        student: studentData, enquiryId: enquiry?.id, courseId, batchId, joiningDate, mode, courseFee,
+        discount, discountReason, paymentPlan, installmentCount, counselorId: counselorId || undefined,
+        initialPayment: canCollect ? initialPayment : 0, paymentMode, reference: reference || undefined,
       });
-
+      const student = response.data.data;
+      for (const key of ['fee-plans', 'fee-dues', 'fee-payments', 'fees-summary', 'dashboard-kpis', 'chart-revenue']) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
       queryClient.invalidateQueries({ queryKey: ['students'] });
       queryClient.invalidateQueries({ queryKey: ['enquiries'] });
       queryClient.invalidateQueries({ queryKey: ['enquiries-kanban'] });
@@ -188,7 +164,7 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={enquiry ? `Convert Enquiry: ${enquiry.name}` : 'New Student Admission'} size="xl">
+    <Modal open={open} onClose={() => !submitting && onClose()} title={enquiry ? `Convert Enquiry: ${enquiry.name}` : 'New Student Admission'} size="xl">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Personal Details */}
         <div>
@@ -201,7 +177,7 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
             <Input label="Qualification" {...register('qualification')} />
             <Input label="Guardian Name" {...register('guardianName')} />
             <Input label="Guardian Phone" {...register('guardianPhone')} />
-            <Input label="Address" className="sm:col-span-2" {...register('address')} />
+            <div className="sm:col-span-2"><Input label="Address" {...register('address')} /></div>
           </div>
         </div>
 
@@ -250,9 +226,9 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-3">
-            <Input label="Course Fee (₹)" type="number" required error={errors.courseFee?.message} {...register('courseFee')} />
-            <Input label="Discount (₹)" type="number" {...register('discount')} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+            <Input label="Course Fee (₹)" type="number" step="0.01" min="0.01" required error={errors.courseFee?.message} {...register('courseFee')} />
+            <Input label="Discount (₹)" type="number" step="0.01" min="0" error={errors.discount?.message} {...register('discount')} />
             <Input label="Discount Reason" placeholder="e.g. Early bird" {...register('discountReason')} />
             <div className="flex flex-col justify-end pb-2">
               <span className="text-xs text-gray-500">Net Payable</span>
@@ -266,7 +242,7 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
               options={[{ value: 'FULL', label: 'Full Payment' }, { value: 'INSTALLMENTS', label: 'Installments' }]}
               {...register('paymentPlan')}
             />
-            {paymentPlan === 'INSTALLMENTS' && (
+            {paymentPlan === 'INSTALLMENTS' && balance > 0 && (
               <Select
                 label="Number of Installments"
                 options={[
@@ -279,10 +255,34 @@ export function EnrollmentModal({ open, onClose, enquiry }: EnrollmentModalProps
               />
             )}
           </div>
+          {canCollect && (
+            <div className="mt-4 rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Input label="Initial Payment (₹)" type="number" step="0.01" min="0"
+                  error={errors.initialPayment?.message} {...register('initialPayment')} />
+                {initial > 0 && <>
+                  <Select label="Payment Method" options={[
+                    { value: 'CASH', label: 'Cash' }, { value: 'UPI', label: 'UPI' }, { value: 'CARD', label: 'Card' },
+                    { value: 'BANK_TRANSFER', label: 'Bank Transfer' }, { value: 'CHEQUE', label: 'Cheque' },
+                  ]} {...register('paymentMode')} />
+                  <Input label="Reference (optional)" maxLength={191} {...register('reference')} />
+                </>}
+              </div>
+              <div aria-live="polite" className="rounded-lg bg-brand-50 dark:bg-brand-950 p-3 text-sm">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span>Remaining balance</span>
+                  <strong className="text-lg text-brand-700 dark:text-brand-300">{formatINR(balance)}</strong>
+                </div>
+                {initial > netFee ? <p className="text-red-600">Payment exceeds the net fee.</p>
+                  : paymentPlan === 'INSTALLMENTS' && balance > 0 &&
+                    <p className="text-xs">Split across {installmentCount} monthly installments starting {initial > 0 ? 'one month after joining' : 'on the joining date'}.</p>}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-800">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+        <div className="sticky -bottom-4 sm:-bottom-6 z-10 flex justify-end gap-2 py-3 -mb-4 sm:-mb-6 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800">
+          <Button type="button" disabled={submitting} variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={submitting}>Confirm Admission</Button>
         </div>
       </form>
