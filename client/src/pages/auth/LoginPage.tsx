@@ -4,14 +4,13 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Lock, Mail } from 'lucide-react';
 import api from '../../lib/api';
 import { useAuthStore } from '../../store/authStore';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email'),
+  email: z.string().trim().email('Enter a valid email'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
@@ -21,12 +20,14 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const { setAuth } = useAuthStore();
   const [loading, setLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const { register, handleSubmit, formState: { errors } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
 
   const onSubmit = async (data: LoginForm) => {
+    setLoginError('');
     setLoading(true);
     try {
       const res = await api.post('/auth/login', data);
@@ -35,8 +36,11 @@ export default function LoginPage() {
       toast.success(`Welcome back, ${user.name}!`);
       navigate('/dashboard');
     } catch (err: any) {
-      const msg = err.response?.data?.message || (err.request ? 'Cannot connect to server. Ensure backend is running on port 4000.' : 'Invalid email or password');
-      toast.error(msg);
+      const status = err.response?.status;
+      if (status === 401) setLoginError('Incorrect email or password. Check both and try again.');
+      else if (status === 429) setLoginError('Too many sign-in attempts. Wait a few minutes before trying again.');
+      else if (!status) setLoginError('Cannot reach the CRM. Check your connection and try again.');
+      else setLoginError('Sign-in is temporarily unavailable. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -56,6 +60,7 @@ export default function LoginPage() {
             <Input
               label="Email Address"
               type="email"
+              autoComplete="username"
               placeholder="you@example.com"
               error={errors.email?.message}
               {...register('email')}
@@ -65,11 +70,13 @@ export default function LoginPage() {
             <Input
               label="Password"
               type="password"
+              autoComplete="current-password"
               placeholder="••••••••"
               error={errors.password?.message}
               {...register('password')}
             />
           </div>
+          {loginError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{loginError}</p>}
           <Button type="submit" loading={loading} className="w-full py-2.5">
             Sign In
           </Button>
