@@ -1,3 +1,4 @@
+import path from 'path';
 import PDFDocument from 'pdfkit';
 import { Response } from 'express';
 
@@ -10,55 +11,78 @@ export const generateReceiptPDF = (data: {
   mode: string;
   reference?: string;
   paidAt: Date;
-  companyName: string;
-  companyAddress: string;
-  companyPhone: string;
 }, res?: Response): PDFKit.PDFDocument => {
-  const doc = new PDFDocument({ size: 'A5', margin: 40 });
+  const company = 'Neural Gen-AI Networks';
+  const address = 'CC Road, Dinakaran Paper Office opp, Old Bus Stand Salem';
+  const doc = new PDFDocument({
+    size: 'A5', margin: 0, info: { Title: 'Payment receipt ' + data.receiptNumber, Author: company },
+  });
+  const navy = '#122344', teal = '#08776F', muted = '#51647B', line = '#DDE5F0';
+  const width = doc.page.width;
+  const inner = width - 56;
+  const logo = path.resolve(__dirname, '../../assets/ngn-logo.png');
+  const date = data.paidAt.toLocaleDateString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  });
+  const amount = data.amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const text = (value: string, x: number, y: number, w: number, size: number,
+    color = navy, bold = false, align: 'left' | 'right' | 'center' = 'left') => {
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).fillColor(color);
+    while (doc.widthOfString(value) > w && size > 8) doc.fontSize(--size);
+    doc.text(value, x, y, { width: w, align, lineBreak: false });
+  };
+  const rule = (y: number) => doc.moveTo(28, y).lineTo(width - 28, y).lineWidth(0.6).strokeColor(line).stroke();
+
+  doc.rect(0, 0, width, 92).fill(navy);
+  doc.rect(0, 92, width, 3).fill('#2AC6B6');
+  doc.image(logo, 26, 18, { fit: [56, 56] });
+  text(company, 94, 28, width - 114, 19, '#FFFFFF', true);
+  text(address, 94, 55, width - 110, 9, '#DCE7F9');
+  text('Payment receipt', 28, 122, 250, 22, navy, true);
+  doc.roundedRect(width - 117, 120, 89, 22, 11).fill('#DEF6EF');
+  doc.circle(width - 103, 131, 2.5).fill(teal);
+  text('RECEIVED', width - 95, 127, 61, 8.5, teal, true);
+  text('RECEIPT NO.', 28, 169, 160, 8, muted, true);
+  text('PAYMENT DATE', width - 170, 169, 142, 8, muted, true, 'right');
+  text(data.receiptNumber, 28, 184, 205, 12, navy, true);
+  text(date, width - 170, 184, 142, 12, navy, true, 'right');
+  rule(213);
+
+  let y = 230;
+  const row = (label: string, value: string) => {
+    text(label, 28, y + 1, 102, 10, muted);
+    const clean = value.replace(/\s+/g, ' ').trim();
+    const opts = { width: inner - 110, lineGap: 2 };
+    doc.font('Helvetica-Bold').fontSize(11).fillColor(navy);
+    for (let size = 10; size >= 8 && doc.heightOfString(clean, opts) > 38; size--) doc.fontSize(size);
+    const h = doc.heightOfString(clean, opts);
+    doc.text(clean, 138, y, opts);
+    y += Math.max(data.reference?.trim() ? 32 : 38, h + 13);
+  };
+  row('Student name', data.studentName);
+  row('Student ID', data.studentCode);
+  row('Course', data.courseName || '-');
+  row('Payment method', data.mode.replace(/_/g, ' '));
+  if (data.reference?.trim()) row('Reference', data.reference);
+  y += 8;
+  if (y > doc.page.height - 145) {
+    doc.addPage();
+    y = 36;
+  }
+  doc.roundedRect(28, y, inner, 62, 8).fill('#EAF7F6');
+  text('Amount paid', 42, y + 25, 96, 12, teal, true);
+  text('INR ' + amount, 140, y + 20, width - 182, 21, teal, true, 'right');
+  y += 90;
+  rule(y);
+  text('Thank you for choosing Neural Gen-AI Networks.', 28, y + 16, inner, 10, navy, true, 'center');
+  text('This is a computer-generated receipt.', 28, y + 34, inner, 9, muted, false, 'center');
 
   if (res) {
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="receipt-${data.receiptNumber}.pdf"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', 'inline; filename="receipt-' + data.receiptNumber.replace(/[^a-zA-Z0-9_-]/g, '-') + '.pdf"');
     doc.pipe(res);
   }
-
-  // Header
-  doc.fontSize(18).fillColor('#4f46e5').text(data.companyName, { align: 'center' });
-  doc.fontSize(9).fillColor('#666').text(data.companyAddress, { align: 'center' });
-  doc.text(`Phone: ${data.companyPhone}`, { align: 'center' });
-  doc.moveDown(0.5);
-
-  doc.moveTo(40, doc.y).lineTo(doc.page.width - 40, doc.y).strokeColor('#4f46e5').lineWidth(2).stroke();
-  doc.moveDown(0.5);
-
-  doc.fontSize(16).fillColor('#111').text('PAYMENT RECEIPT', { align: 'center' });
-  doc.moveDown(0.5);
-
-  // Receipt details
-  const addRow = (label: string, value: string) => {
-    doc.fontSize(10).fillColor('#555').text(label, { continued: true, width: 150 });
-    doc.fillColor('#111').text(`: ${value}`);
-  };
-
-  addRow('Receipt No', data.receiptNumber);
-  addRow('Date', data.paidAt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }));
-  addRow('Student Name', data.studentName);
-  addRow('Student ID', data.studentCode);
-  addRow('Course', data.courseName);
-  addRow('Payment Mode', data.mode);
-  if (data.reference) addRow('Reference', data.reference);
-
-  doc.moveDown(0.5);
-  doc.moveTo(40, doc.y).lineTo(doc.page.width - 40, doc.y).strokeColor('#e5e7eb').lineWidth(1).stroke();
-  doc.moveDown(0.5);
-
-  doc.fontSize(14).fillColor('#4f46e5')
-    .text(`Amount Paid: ₹${data.amount.toLocaleString('en-IN')}`, { align: 'right' });
-
-  doc.moveDown(1);
-  doc.fontSize(9).fillColor('#999').text('This is a computer-generated receipt.', { align: 'center' });
-  doc.text('Thank you for choosing Neural Gen-AI Networks!', { align: 'center' });
-
   doc.end();
   return doc;
 };

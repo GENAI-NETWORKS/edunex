@@ -91,7 +91,7 @@ export const feesService = {
         receipt: true,
         feePlan: {
           include: {
-            student: { select: { id: true, name: true, studentCode: true } },
+            student: { select: { id: true, name: true, studentCode: true, whatsapp: true, phone: true } },
             enrollment: { include: { course: { select: { name: true } } } },
           },
         },

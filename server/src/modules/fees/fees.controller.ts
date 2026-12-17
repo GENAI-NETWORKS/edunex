@@ -44,9 +44,6 @@ export const feesController = {
       });
       if (!payment || !payment.receipt) { res.status(404).json({ success: false, message: 'Receipt not found' }); return; }
 
-      const settings = await prisma.setting.findMany({ where: { key: { in: ['company_name', 'company_address', 'company_phone'] } } });
-      const getSetting = (k: string) => settings.find((s) => s.key === k)?.value || '';
-
       generateReceiptPDF({
         receiptNumber: payment.receipt.receiptNumber,
         studentName: payment.feePlan.student.name,
@@ -56,9 +53,6 @@ export const feesController = {
         mode: payment.mode,
         reference: payment.reference || undefined,
         paidAt: payment.paidAt,
-        companyName: getSetting('company_name') || 'Neural Gen-AI Networks',
-        companyAddress: getSetting('company_address') || 'India',
-        companyPhone: getSetting('company_phone') || '',
       }, res);
     } catch (err) { next(err); }
   },

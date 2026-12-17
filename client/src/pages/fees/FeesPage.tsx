@@ -5,6 +5,7 @@ import {
   CreditCard, IndianRupee, AlertCircle, FileText, Search, MessageSquare, Plus, Calendar,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { receiptWhatsAppLink } from '../../lib/receiptMessage';
 import { formatINR, formatDate, cn, getWaLink } from '../../lib/utils';
 import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
@@ -293,32 +294,45 @@ export default function FeesPage() {
                   <th className="px-4 py-3">Mode</th>
                   <th className="px-4 py-3">Date</th>
                   <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right">Receipt</th>
+                  <th className="px-4 py-3 text-right">Receipt actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {payments.map((pay) => (
-                  <tr key={pay.id}>
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-brand-600">
-                      {pay.receipt?.receiptNumber || '-'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{pay.feePlan?.student?.name}</div>
-                      <div className="text-xs text-gray-500">{pay.feePlan?.student?.studentCode}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs">{pay.feePlan?.enrollment?.course?.name}</td>
-                    <td className="px-4 py-3"><Badge>{pay.mode}</Badge></td>
-                    <td className="px-4 py-3 text-xs text-gray-500">{formatDate(pay.paidAt)}</td>
-                    <td className="px-4 py-3 text-right font-semibold text-green-600">{formatINR(Number(pay.amount))}</td>
-                    <td className="px-4 py-3 text-right">
-                      {pay.receipt && (
-                        <Button size="sm" variant="ghost" onClick={() => downloadReceipt(pay.id)}>
-                          <FileText size={14} /> PDF
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {payments.map((pay) => {
+                  const whatsapp = receiptWhatsAppLink(pay);
+                  return (
+                    <tr key={pay.id}>
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-brand-600">
+                        {pay.receipt?.receiptNumber || '-'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{pay.feePlan?.student?.name}</div>
+                        <div className="text-xs text-gray-500">{pay.feePlan?.student?.studentCode}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">{pay.feePlan?.enrollment?.course?.name}</td>
+                      <td className="px-4 py-3"><Badge>{pay.mode}</Badge></td>
+                      <td className="px-4 py-3 text-xs text-gray-500">{formatDate(pay.paidAt)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-green-600">{formatINR(Number(pay.amount))}</td>
+                      <td className="px-4 py-3 text-right">
+                        {pay.receipt && (
+                          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+                            <Button size="sm" variant="ghost" onClick={() => downloadReceipt(pay.id)}>
+                              <FileText size={14} /> PDF
+                            </Button>
+                            {whatsapp ? (
+                              <a href={whatsapp} target="_blank" rel="noopener noreferrer"
+                                aria-label={`Open WhatsApp receipt for ${pay.feePlan.student.name}`}
+                                title="Review the receipt message and press Send in WhatsApp"
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300">
+                                <MessageSquare size={14} /> WhatsApp
+                              </a>
+                            ) : <span className="text-xs text-gray-500">Check phone number</span>}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
